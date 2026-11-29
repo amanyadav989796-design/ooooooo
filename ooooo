@@ -1,0 +1,2278 @@
+--[[
+================================================================================
+    SnowyUI  v1.0.0  -  Master UI Framework
+================================================================================
+    Extracted from the live Snowy Hub / "Huss Valley" menu hierarchy
+    (ScreenGui "SnowyStudios", 2,524 descendants) by property dump.
+
+    Every colour, size, radius, stroke, font, padding and animation curve in
+    this file was read out of the running menu, not guessed. See
+    COMPONENT_INVENTORY.md for the measurement table.
+
+    This file is UI ONLY. It contains no gameplay, automation, exploit or
+    feature logic. Every control is inert until you attach a Callback.
+
+    ---------------------------------------------------------------------
+    QUICK START
+    ---------------------------------------------------------------------
+    local SnowyUI = loadstring(readfile("SnowyUI_Framework/SnowyUI.lua"))()
+    SnowyUI.IconFolder = "SnowyUI_Framework/assets"   -- optional, see ICONS
+
+    local UI  = SnowyUI.new({ Title = "Snowy Hub", Subtitle = "Universal toolkit" })
+    local tab = UI:CreateTab("Combat", "focus")
+    local sec = tab:CreateSection("AIMBOT")
+
+    sec:CreateToggle({ Name = "Enabled", Default = false,
+                       Callback = function(on) print("aimbot", on) end })
+    sec:CreateSlider({ Name = "FOV", Min = 0, Max = 360, Default = 180, Suffix = " px",
+                       Callback = function(v) print("fov", v) end })
+    sec:CreateDropdown({ Name = "Aim part", Options = { "Head", "Torso" }, Default = "Head",
+                         Callback = function(v) print("part", v) end })
+    sec:CreateTextbox({ Name = "Name", Placeholder = "type...",
+                        Callback = function(s) print("name", s) end })
+    sec:CreateKeybind({ Name = "Toggle aim", Default = "Q", Mode = "Toggle",
+                        Callback = function(key) print("key", key) end })
+    sec:CreateButton({ Name = "Apply", Text = "Run", Callback = function() end })
+    sec:CreateColorPicker({ Name = "Highlight", Default = Color3.fromRGB(112,120,255),
+                            Callback = function(c) print(c) end })
+    sec:CreateLabel({ Name = "Note", Description = "Holds 2500 studs", Size = 12 })
+    sec:CreateDivider()
+    sec:CreateSearchBar({ Placeholder = "Filter this section..." })
+
+    UI:CreateIconButton({ Icon = "settings", Tooltip = "Settings", Callback = function() end })
+    UI:Notify({ Title = "Loaded", Text = "Framework ready", Duration = 3 })
+    UI:Destroy()
+
+    Every Create* also accepts: Description, Tooltip, Disabled, LayoutOrder.
+================================================================================
+]]
+
+local TweenService     = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Players          = game:GetService("Players")
+
+local SnowyUI = {}
+SnowyUI.__index = SnowyUI
+SnowyUI.version = "1.0.0"
+
+-- ============================================================================
+-- THEME  (sampled from the live menu — do not "improve" these)
+-- ============================================================================
+local Theme = {}
+
+Theme.Color = {
+    Shell        = Color3.fromRGB(14, 15, 20),
+    Rail         = Color3.fromRGB(18, 19, 26),
+    Card         = Color3.fromRGB(23, 24, 32),
+    Input        = Color3.fromRGB(31, 33, 43),
+    Track        = Color3.fromRGB(40, 42, 55),
+    Knob         = Color3.fromRGB(156, 160, 180),
+    Border       = Color3.fromRGB(52, 55, 72),
+    Accent       = Color3.fromRGB(112, 120, 255),
+    AccentSoft   = Color3.fromRGB(150, 156, 255),
+    AccentTile   = Color3.fromRGB(38, 41, 86),
+    Text         = Color3.fromRGB(236, 238, 247),
+    Sub          = Color3.fromRGB(156, 160, 180),
+    Muted        = Color3.fromRGB(98, 102, 122),
+    White        = Color3.fromRGB(255, 255, 255),
+    Warning      = Color3.fromRGB(240, 182, 84),
+    Success      = Color3.fromRGB(64, 204, 144),
+    Danger       = Color3.fromRGB(255, 92, 92),
+    Shadow       = Color3.fromRGB(0, 0, 0),
+}
+Theme.Color.TextMuted = Theme.Color.Sub
+
+Theme.Font = {
+    Bold    = Enum.Font.BuilderSansBold,
+    Medium  = Enum.Font.BuilderSansMedium,
+    Regular = Enum.Font.BuilderSans,
+}
+
+Theme.Size = {
+    RootW = 940, RootH = 660,
+    ShellW = 880, ShellH = 600, ShellInset = 30,
+
+    RailW = 164, BrandH = 52, FooterH = 54,
+    TopBarH = 52, HeaderLineH = 1,
+
+    ColumnW = 338, ColumnGap = 12, ColumnPadX = 14,
+    ScrollerPadTop = 12, ScrollerPadBottom = 18,
+
+    RowH = 36,
+    CardPadX = 12, CardPadY = 2, CardGap = 12, SectionGap = 6, HeadingH = 16,
+
+    ControlH = 28,
+    TrackW = 36, TrackH = 20, Knob = 14, KnobInset = 3,
+    SliderW = 150, SliderH = 24,
+    DropdownW = 141, TextboxW = 141,
+    KeybindW = 106, ButtonW = 64, SwatchW = 64,
+    IconBtn = 28, IconBtnGap = 32, IconBtnRight = 8,
+    SearchW = 220, SearchH = 30,
+}
+
+Theme.Radius = {
+    Shell = 14, Card = 10, Control = 8, Small = 7, Tile = 9, Pill = 10,
+}
+
+Theme.Anim = { Fast = 0.12, Normal = 0.18, Slow = 0.28 }
+
+Theme.Gradient = {
+    Shell = {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(176, 178, 190)),
+        }),
+        Rotation = 35,
+    },
+    Card = {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(214, 216, 228)),
+        }),
+        Rotation = 90,
+    },
+    Slider = {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(196, 200, 255)),
+        }),
+        Rotation = 90,
+    },
+}
+
+SnowyUI.Theme = Theme
+
+-- ============================================================================
+-- ICONS
+-- ============================================================================
+local ICON_HASH = "c2ab7f75ed542c811a382754400afa596f911660591089d99c591c664d18ea37"
+
+local ICON_FILES = {
+    focus          = "focus",
+    binoculars     = "binoculars",
+    palette        = "palette",
+    globe          = "globe",
+    user           = "user",
+    zap            = "zap",
+    shield         = "shield",
+    settings       = "settings",
+    search         = "search",
+    x              = "x",
+    minus          = "minus",
+    columns        = "columns-2",
+    rows           = "rows-2",
+    layoutGrid     = "layout-grid",
+    chevronDown    = "chevron-down",
+    check          = "check",
+    circleCheck    = "circle-check",
+    triangleAlert  = "triangle-alert",
+    sliders        = "sliders-horizontal",
+    info           = "info",
+    wifi           = "wifi",
+    gauge          = "gauge",
+    flame          = "flame",
+    swords         = "swords",
+    hexagon        = "hexagon",
+}
+
+SnowyUI.IconFolder = nil
+SnowyUI.IconHash   = ICON_HASH
+
+local iconCache = {}
+
+local function iconSource(name)
+    if not name or name == "" then return "" end
+    if type(name) ~= "string" then return "" end
+    if iconCache[name] then return iconCache[name] end
+    if name:match("^rbxasset") or name:match("^rbxthumb") or name:match("^https?://") then
+        iconCache[name] = name
+        return name
+    end
+    local file = ICON_FILES[name] or name
+    local resolved
+    if SnowyUI.IconFolder and type(getcustomasset) == "function" then
+        local ok, res = pcall(getcustomasset,
+            SnowyUI.IconFolder .. "/snowy-lucide-" .. file .. ".png")
+        if ok and type(res) == "string" and res ~= "" then resolved = res end
+    end
+    if not resolved then
+        resolved = "rbxasset://" .. SnowyUI.IconHash .. "/snowy-lucide-" .. file .. ".png"
+    end
+    iconCache[name] = resolved
+    return resolved
+end
+
+SnowyUI.Icon = iconSource
+
+-- ============================================================================
+-- UTIL
+-- ============================================================================
+local Util = {}
+
+function Util.create(class, props, children)
+    local inst = Instance.new(class)
+    if props then
+        for k, v in pairs(props) do
+            if k ~= "Parent" then
+                pcall(function() inst[k] = v end)
+            end
+        end
+    end
+    if children then
+        for _, c in ipairs(children) do
+            if c then c.Parent = inst end
+        end
+    end
+    if props and props.Parent then inst.Parent = props.Parent end
+    return inst
+end
+
+function Util.corner(parent, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius)
+    c.Parent = parent
+    return c
+end
+
+function Util.stroke(parent, color, thickness, transparency)
+    local s = Instance.new("UIStroke")
+    s.Color = color or Theme.Color.Border
+    s.Thickness = thickness or 1
+    s.Transparency = transparency or 0
+    s.Parent = parent
+    return s
+end
+
+function Util.padding(parent, t, r, b, l)
+    local p = Instance.new("UIPadding")
+    p.PaddingTop = UDim.new(0, t or 0)
+    p.PaddingRight = UDim.new(0, r or 0)
+    p.PaddingBottom = UDim.new(0, b or 0)
+    p.PaddingLeft = UDim.new(0, l or 0)
+    p.Parent = parent
+    return p
+end
+
+function Util.list(parent, opts)
+    opts = opts or {}
+    local l = Instance.new("UIListLayout")
+    l.FillDirection = opts.FillDirection or Enum.FillDirection.Vertical
+    l.SortOrder = opts.SortOrder or Enum.SortOrder.LayoutOrder
+    l.Padding = opts.Padding or UDim.new(0, 0)
+    l.HorizontalAlignment = opts.HorizontalAlignment or Enum.HorizontalAlignment.Left
+    l.VerticalAlignment = opts.VerticalAlignment or Enum.VerticalAlignment.Top
+    l.Parent = parent
+    return l
+end
+
+function Util.gradient(parent, opts)
+    opts = opts or {}
+    local g = Instance.new("UIGradient")
+    if opts.Color then g.Color = opts.Color end
+    if opts.Transparency then g.Transparency = opts.Transparency end
+    if opts.Rotation then g.Rotation = opts.Rotation end
+    g.Parent = parent
+    return g
+end
+
+function Util.scale(parent, s)
+    local u = Instance.new("UIScale")
+    u.Scale = s or 1
+    u.Parent = parent
+    return u
+end
+
+function Util.tween(inst, props, time, style, dir)
+    local t = TweenService:Create(inst, TweenInfo.new(
+        time or Theme.Anim.Normal,
+        style or Enum.EasingStyle.Quad,
+        dir or Enum.EasingDirection.Out
+    ), props)
+    t:Play()
+    return t
+end
+
+function Util.ripple(parent, color)
+    local layer = parent:FindFirstChild("RippleLayer")
+    if not layer then
+        layer = Util.create("Frame", {
+            Name = "RippleLayer",
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            ClipsDescendants = true,
+            Parent = parent,
+        })
+        Util.corner(layer, Theme.Radius.Control)
+    end
+    local r = Util.create("Frame", {
+        Size = UDim2.fromOffset(0, 0),
+        Position = UDim2.fromScale(0.5, 0.5),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundColor3 = color or Color3.new(1, 1, 1),
+        BackgroundTransparency = 0.55,
+        Parent = layer,
+    })
+    Util.corner(r, 999)
+    local target = math.max(parent.AbsoluteSize.X, parent.AbsoluteSize.Y) * 2
+    Util.tween(r, { Size = UDim2.fromOffset(target, target), BackgroundTransparency = 1 },
+        Theme.Anim.Slow, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    task.delay(Theme.Anim.Slow + 0.05, function() r:Destroy() end)
+end
+
+function Util.hover(parent, onEnter, onLeave)
+    parent.MouseEnter:Connect(onEnter or function() end)
+    parent.MouseLeave:Connect(onLeave or function() end)
+end
+
+SnowyUI.Util = Util
+
+-- ============================================================================
+-- INTERNAL HELPERS
+-- ============================================================================
+local function getParentGui()
+    local ok, hui = pcall(function() return gethui() end)
+    if ok and hui then return hui end
+    local ok2, cg = pcall(function() return game:GetService("CoreGui") end)
+    if ok2 and cg then
+        local rg = cg:FindFirstChild("RobloxGui")
+        if rg then return rg end
+        return cg
+    end
+    return Players.LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function label(props)
+    props.BackgroundTransparency = props.BackgroundTransparency or 1
+    props.BorderSizePixel = props.BorderSizePixel or 0
+    props.TextXAlignment = props.TextXAlignment or Enum.TextXAlignment.Left
+    props.TextYAlignment = props.TextYAlignment or Enum.TextYAlignment.Center
+    props.TextColor3 = props.TextColor3 or Theme.Color.Text
+    props.Font = props.Font or Theme.Font.Regular
+    props.TextSize = props.TextSize or 12
+    return Util.create("TextLabel", props)
+end
+
+-- A Frame[Icon] > ImageLabel[Image] pair — the shape the original uses
+-- everywhere instead of an ImageLabel on its own.
+local function iconBox(parent, name, image, size, color, props)
+    props = props or {}
+    local holder = Util.create("Frame", {
+        Name = name or "Icon",
+        Size = UDim2.fromOffset(size, size),
+        Position = props.Position,
+        AnchorPoint = props.AnchorPoint,
+        BackgroundTransparency = 1,
+        Parent = parent,
+    })
+    local img = Util.create("ImageLabel", {
+        Name = "Image",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Image = iconSource(image),
+        ImageColor3 = color or Theme.Color.Sub,
+        Parent = holder,
+    })
+    return holder, img
+end
+
+local function makeShadow(parent)
+    local holder = Util.create("Frame", {
+        Name = "Shadow",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Parent = parent,
+    })
+    for i = 1, 10 do
+        local inset = 56 - (i - 1) * 4
+        local f = Util.create("Frame", {
+            Name = "Layer",
+            Size = UDim2.new(1, -inset, 1, -inset),
+            Position = UDim2.new(0, inset / 2, 0, inset / 2 + 5),
+            BackgroundColor3 = Theme.Color.Shadow,
+            BackgroundTransparency = 0.95,
+            BorderSizePixel = 0,
+            Parent = holder,
+        })
+        Util.corner(f, 16 + (i - 1) * 2)
+    end
+    return holder
+end
+
+-- ============================================================================
+-- WINDOW
+-- ============================================================================
+function SnowyUI.new(config)
+    config = config or {}
+    local self = setmetatable({}, SnowyUI)
+    self._config    = config
+    self._tabs      = {}
+    self._rows      = {}
+    self._sections  = {}
+    self._selected  = nil
+    self._destroyed = false
+    self._popups    = {}
+    self._conns     = {}
+    self._iconCount = 0
+    self:_build()
+    return self
+end
+
+function SnowyUI:_build()
+    local cfg = self._config
+
+    self._gui = Util.create("ScreenGui", {
+        Name = cfg.Name or "SnowyUI",
+        IgnoreGuiInset = true,
+        DisplayOrder = cfg.DisplayOrder or 9999,
+        ResetOnSpawn = false,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        Parent = getParentGui(),
+    })
+
+    self._root = Util.create("CanvasGroup", {
+        Name = "Root",
+        Size = UDim2.fromOffset(Theme.Size.RootW, Theme.Size.RootH),
+        Position = UDim2.new(0.5, -29, 0.5, -36),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundTransparency = 1,
+        Parent = self._gui,
+    })
+    self._uiscale = Util.scale(self._root, 1)
+
+    makeShadow(self._root)
+
+    self._shell = Util.create("Frame", {
+        Name = "Shell",
+        Size = UDim2.fromOffset(Theme.Size.ShellW, Theme.Size.ShellH),
+        Position = UDim2.fromOffset(Theme.Size.ShellInset, Theme.Size.ShellInset),
+        BackgroundColor3 = Theme.Color.Shell,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+        Parent = self._root,
+    })
+    Util.corner(self._shell, Theme.Radius.Shell)
+    Util.stroke(self._shell, Theme.Color.Border, 1, 0.55)
+    Util.gradient(self._shell, Theme.Gradient.Shell)
+
+    self:_buildRail()
+    self:_buildMain()
+
+    self._toasts = Util.create("Frame", {
+        Name = "Toasts",
+        Size = UDim2.fromOffset(300, 420),
+        Position = UDim2.new(1, -20, 1, -20),
+        AnchorPoint = Vector2.new(1, 1),
+        BackgroundTransparency = 1,
+        Parent = self._root,
+    })
+    Util.list(self._toasts, {
+        FillDirection = Enum.FillDirection.Vertical,
+        VerticalAlignment = Enum.VerticalAlignment.Bottom,
+        HorizontalAlignment = Enum.HorizontalAlignment.Right,
+        Padding = UDim.new(0, 8),
+    })
+
+    self:_fitToViewport()
+    self:_bindWindowControls()
+    self:_animateOpen()
+end
+
+-- ---------------------------------------------------------------- rail ------
+function SnowyUI:_buildRail()
+    local cfg = self._config
+    local rail = Util.create("Frame", {
+        Name = "Rail",
+        Size = UDim2.new(0, Theme.Size.RailW, 1, 0),
+        BackgroundColor3 = Theme.Color.Rail,
+        BorderSizePixel = 0,
+        Parent = self._shell,
+    })
+    Util.corner(rail, Theme.Radius.Shell)
+    self._rail = rail
+
+    -- RailFill: 14px strip down the right edge (scrollbar gutter)
+    Util.create("Frame", {
+        Name = "RailFill",
+        Size = UDim2.new(0, 14, 1, 0),
+        Position = UDim2.new(1, 0, 0, 0),
+        BackgroundColor3 = Theme.Color.Rail,
+        BorderSizePixel = 0,
+        Parent = rail,
+    })
+    Util.create("Frame", {
+        Name = "RailEdge",
+        Size = UDim2.new(0, 1, 1, 0),
+        Position = UDim2.new(1, -1, 0, 0),
+        BackgroundColor3 = Theme.Color.Border,
+        BackgroundTransparency = 0.45,
+        BorderSizePixel = 0,
+        Parent = rail,
+    })
+
+    -- Brand
+    local brand = Util.create("Frame", {
+        Name = "Brand",
+        Size = UDim2.new(1, 0, 0, Theme.Size.BrandH),
+        BackgroundTransparency = 1,
+        Parent = rail,
+    })
+    self._dragHandle = brand
+
+    if cfg.Logo then
+        Util.create("ImageLabel", {
+            Name = "Logo",
+            Size = UDim2.fromOffset(62, 30),
+            Position = UDim2.fromOffset(12, 11),
+            BackgroundTransparency = 1,
+            Image = cfg.Logo,
+            Parent = brand,
+        })
+        label({
+            Name = "Subtitle",
+            Size = UDim2.new(1, -90, 0, 14),
+            Position = UDim2.fromOffset(82, 20),
+            Text = cfg.Subtitle or "Universal toolkit",
+            TextColor3 = Theme.Color.Sub,
+            TextSize = 11,
+            Parent = brand,
+        })
+    else
+        local tile = Util.create("Frame", {
+            Name = "Tile",
+            Size = UDim2.fromOffset(30, 30),
+            Position = UDim2.fromOffset(13, 11),
+            BackgroundColor3 = Theme.Color.AccentTile,
+            BorderSizePixel = 0,
+            Parent = brand,
+        })
+        Util.corner(tile, Theme.Radius.Tile)
+        Util.stroke(tile, Theme.Color.Accent, 1, 0.4)
+        iconBox(tile, "Icon", cfg.Mark or "hexagon", 17, Theme.Color.Accent, {
+            Position = UDim2.fromScale(0.5, 0.5),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+        })
+
+        label({
+            Name = "Title",
+            Size = UDim2.new(1, -58, 0, 17),
+            Position = UDim2.fromOffset(51, 10),
+            Text = cfg.Title or "Snowy Hub",
+            TextColor3 = Theme.Color.Text,
+            TextSize = 13,
+            Font = Theme.Font.Bold,
+            Parent = brand,
+        })
+        label({
+            Name = "Subtitle",
+            Size = UDim2.new(1, -90, 0, 14),
+            Position = UDim2.fromOffset(51, 27),
+            Text = cfg.Subtitle or "Universal toolkit",
+            TextColor3 = Theme.Color.Sub,
+            TextSize = 11,
+            Parent = brand,
+        })
+    end
+
+    -- Tab scroll area
+    local scroll = Util.create("ScrollingFrame", {
+        Name = "RailScroll",
+        Size = UDim2.new(1, 0, 1, -112),
+        Position = UDim2.fromOffset(0, 58),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 0,
+        CanvasSize = UDim2.fromOffset(0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        Parent = rail,
+    })
+    self._railScroll = scroll
+
+    local canvas = Util.create("Frame", {
+        Name = "RailCanvas",
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        Parent = scroll,
+    })
+    Util.padding(canvas, 2, 0, 0, 0)
+    self._railCanvas = canvas
+
+    -- Active-tab pill
+    self._indicator = Util.create("Frame", {
+        Name = "Indicator",
+        Size = UDim2.fromOffset(148, 34),
+        Position = UDim2.fromOffset(8, 0),
+        BackgroundColor3 = Theme.Color.Accent,
+        BackgroundTransparency = 0.84,
+        BorderSizePixel = 0,
+        Parent = canvas,
+    })
+    Util.corner(self._indicator, Theme.Radius.Control)
+    Util.create("Frame", {
+        Name = "Bar",
+        Size = UDim2.new(0, 3, 0.5, 0),
+        Position = UDim2.new(0, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(0, 0.5),
+        BackgroundColor3 = Theme.Color.Accent,
+        BorderSizePixel = 0,
+        Parent = self._indicator,
+    })
+
+    self._railList = Util.create("Frame", {
+        Name = "RailList",
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        Parent = canvas,
+    })
+    Util.padding(self._railList, 0, 8, 0, 8)
+    Util.list(self._railList, { Padding = UDim.new(0, 4) })
+
+    -- Footer / profile
+    local footer = Util.create("Frame", {
+        Name = "RailFooter",
+        Size = UDim2.new(1, 0, 0, Theme.Size.FooterH),
+        Position = UDim2.new(0, 0, 1, -Theme.Size.FooterH),
+        BackgroundTransparency = 1,
+        Parent = rail,
+    })
+    Util.create("Frame", {
+        Name = "RailSplit",
+        Size = UDim2.new(1, -24, 0, 1),
+        Position = UDim2.fromOffset(12, 0),
+        BackgroundColor3 = Theme.Color.Border,
+        BackgroundTransparency = 0.45,
+        BorderSizePixel = 0,
+        Parent = footer,
+    })
+
+    local profile = Util.create("Frame", {
+        Name = "Profile",
+        Size = UDim2.new(1, -16, 0, 38),
+        Position = UDim2.fromOffset(8, 9),
+        BackgroundColor3 = Theme.Color.Input,
+        BackgroundTransparency = 0.35,
+        BorderSizePixel = 0,
+        Parent = footer,
+    })
+    Util.corner(profile, Theme.Radius.Card)
+    Util.stroke(profile, Theme.Color.Border, 1, 0.6)
+
+    local avatar = Util.create("TextButton", {
+        Name = "RailAvatar",
+        Size = UDim2.fromOffset(26, 26),
+        Position = UDim2.new(0, 6, 0.5, 0),
+        AnchorPoint = Vector2.new(0, 0.5),
+        BackgroundColor3 = Theme.Color.AccentTile,
+        Text = "",
+        AutoButtonColor = false,
+        BorderSizePixel = 0,
+        Parent = profile,
+    })
+    Util.corner(avatar, 13)
+    Util.stroke(avatar, Theme.Color.Accent, 1, 0.35)
+
+    local player = Players.LocalPlayer
+    if player then
+        local ok, thumb = pcall(function()
+            return Players:GetUserThumbnailAsync(player.UserId,
+                Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+        end)
+        if ok and thumb then
+            Util.create("ImageLabel", {
+                Name = "Avatar",
+                Size = UDim2.fromScale(1, 1),
+                BackgroundTransparency = 1,
+                Image = thumb,
+                Parent = avatar,
+            })
+        end
+    end
+
+    label({
+        Name = "DisplayName",
+        Size = UDim2.new(1, -48, 1, 0),
+        Position = UDim2.fromOffset(40, 0),
+        Text = (player and player.DisplayName) or "Player",
+        TextColor3 = Theme.Color.Text,
+        TextSize = 12,
+        Parent = profile,
+    })
+end
+
+-- ---------------------------------------------------------------- main ------
+function SnowyUI:_buildMain()
+    local main = Util.create("Frame", {
+        Name = "Main",
+        Size = UDim2.new(1, -Theme.Size.RailW, 1, 0),
+        Position = UDim2.fromOffset(Theme.Size.RailW, 0),
+        BackgroundTransparency = 1,
+        Parent = self._shell,
+    )
+
+    local topbar = Util.create("Frame", {
+        Name = "TopBar",
+        Size = UDim2.new(1, 0, 0, Theme.Size.TopBarH),
+        BackgroundTransparency = 1,
+        Parent = main,
+    })
+    self._topbar = topbar
+
+    self._pageHeading = label({
+        Name = "PageHeading",
+        Size = UDim2.fromOffset(352, 20),
+        Position = UDim2.fromOffset(16, 16),
+        Text = "Dashboard",
+        TextColor3 = Theme.Color.Text,
+        TextSize = 15,
+        Font = Theme.Font.Bold,
+        Parent = topbar,
+    })
+    self._pageSubheading = label({
+        Name = "PageSubheading",
+        Size = UDim2.fromOffset(352, 16),
+        Position = UDim2.fromOffset(16, 28),
+        Text = self._config.PageSubtitle or "",
+        TextColor3 = Theme.Color.Muted,
+        TextSize = 11,
+        Parent = topbar,
+    })
+
+    -- Search (right edge, 112px in from the window buttons)
+    local search = Util.create("TextBox", {
+        Name = "Search",
+        Size = UDim2.fromOffset(Theme.Size.SearchW, Theme.Size.SearchH),
+        Position = UDim2.new(1, -112, 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0.5),
+        BackgroundColor3 = Theme.Color.Card,
+        BorderSizePixel = 0,
+        Text = "",
+        PlaceholderText = "Search",
+        PlaceholderColor3 = Theme.Color.Muted,
+        TextColor3 = Theme.Color.Text,
+        TextSize = 12,
+        Font = Theme.Font.Regular,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ClearTextOnFocus = false,
+        Parent = topbar,
+    })
+    Util.corner(search, Theme.Radius.Control)
+    local searchStroke = Util.stroke(search, Theme.Color.Border, 1, 0.45)
+    Util.padding(search, 0, 10, 0, 30)
+    self._searchBox = search
+    self._searchStroke = searchStroke
+    iconBox(search, "Icon", "search", 14, Theme.Color.Muted, {
+        Position = UDim2.new(0, 10, 0.5, 0),
+        AnchorPoint = Vector2.new(0, 0.5),
+    })
+
+    search:GetPropertyChangedSignal("Text"):Connect(function()
+        self:_applySearch(search.Text)
+        if self._config.OnSearch then task.spawn(self._config.OnSearch, search.Text) end
+    end)
+    search.Focused:Connect(function()
+        Util.tween(searchStroke, { Color = Theme.Color.Accent, Transparency = 0.2 }, Theme.Anim.Fast)
+    end)
+    search.FocusLost:Connect(function()
+        Util.tween(searchStroke, { Color = Theme.Color.Border, Transparency = 0.45 }, Theme.Anim.Fast)
+    end)
+
+    -- Window buttons: columns / search / minimise / close
+    self._headerButtons = {}
+    local defs = {
+        { name = "Layout",   icon = "columns", x = -104, onClick = function()
+            if self._config.OnLayout then task.spawn(self._config.OnLayout) end
+        end },
+        { name = "Search",   icon = "search",  x = -72, onClick = function()
+            search:CaptureFocus()
+        end },
+        { name = "Minimize", icon = "minus",   x = -40, onClick = function() self:Toggle(false) end },
+        { name = "Close",    icon = "x",       x = -8,  onClick = function() self:Toggle(false) end },
+    }
+    for _, def in ipairs(defs) do
+        local b = Util.create("TextButton", {
+            Name = "HeaderButton_" .. def.name,
+            Size = UDim2.fromOffset(Theme.Size.IconBtn, Theme.Size.IconBtn),
+            Position = UDim2.new(1, def.x, 0.5, 0),
+            AnchorPoint = Vector2.new(1, 0.5),
+            BackgroundColor3 = Theme.Color.Card,
+            BackgroundTransparency = 1,
+            Text = "",
+            AutoButtonColor = false,
+            BorderSizePixel = 0,
+            Parent = topbar,
+        })
+        Util.corner(b, Theme.Radius.Control)
+        iconBox(b, "Icon", def.icon, 14, Theme.Color.Sub, {
+            Position = UDim2.fromScale(0.5, 0.5),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+        })
+        Util.hover(b,
+            function() Util.tween(b, { BackgroundTransparency = 0.55 }, Theme.Anim.Fast) end,
+            function() Util.tween(b, { BackgroundTransparency = 1 }, Theme.Anim.Fast) end)
+        b.MouseButton1Click:Connect(function()
+            Util.ripple(b, Theme.Color.White)
+            def.onClick()
+        end)
+        self._headerButtons[def.name] = b
+    end
+
+    Util.create("Frame", {
+        Name = "HeaderLine",
+        Size = UDim2.new(1, 0, 0, Theme.Size.HeaderLineH),
+        Position = UDim2.fromOffset(0, Theme.Size.TopBarH),
+        BackgroundColor3 = Theme.Color.Border,
+        BackgroundTransparency = 0.45,
+        BorderSizePixel = 0,
+        Parent = main,
+    })
+
+    self._pages = Util.create("Frame", {
+        Name = "Pages",
+        Size = UDim2.new(1, 0, 1, -(Theme.Size.TopBarH + Theme.Size.HeaderLineH)),
+        Position = UDim2.fromOffset(0, Theme.Size.TopBarH + Theme.Size.HeaderLineH),
+        BackgroundTransparency = 1,
+        ClipsDescendants = true,
+        Parent = main,
+    })
+
+    local fade = Util.create("Frame", {
+        Name = "BottomFade",
+        Size = UDim2.new(1, -4, 0, 26),
+        Position = UDim2.new(0, 2, 1, -26),
+        BackgroundColor3 = Theme.Color.Shell,
+        BorderSizePixel = 0,
+        Parent = main,
+    })
+    Util.gradient(fade, {
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(1, 0),
+        }),
+        Rotation = 90,
+    })
+end
+
+function SnowyUI:_fitToViewport()
+    local function fit()
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+        local vp = cam.ViewportSize
+        local sx = (vp.X - 24) / Theme.Size.RootW
+        local sy = (vp.Y - 24) / Theme.Size.RootH
+        local s = math.clamp(math.min(sx, sy), 0.4, 1)
+        if self._config.AutoScale == false then s = 1 end
+        self._uiscale.Scale = s
+    end
+    fit()
+    local cam = workspace.CurrentCamera
+    if cam then
+        self:_track(cam:GetPropertyChangedSignal("ViewportSize"):Connect(fit))
+    end
+end
+
+function SnowyUI:_bindWindowControls()
+    local dragging, dragStart, startPos = false, nil, nil
+    self._dragHandle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = self._root.Position
+        end
+    end)
+    self:_track(UserInputService.InputChanged:Connect(function(input)
+        if not dragging then return end
+        if input.UserInputType ~= Enum.UserInputType.MouseMovement
+            and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        local delta = input.Position - dragStart
+        local s = self._uiscale.Scale
+        self._root.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + delta.X / s,
+            startPos.Y.Scale, startPos.Y.Offset + delta.Y / s)
+    end))
+    self:_track(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end))
+
+    local toggleKey = self._config.ToggleKey or "RightShift"
+    self._toggleKey = toggleKey
+    self:_track(UserInputService.InputBegan:Connect(function(input, gp)
+        if gp then return end
+        if input.KeyCode == Enum.KeyCode[toggleKey] then
+            self:Toggle()
+        end
+    end))
+end
+
+function SnowyUI:_animateOpen()
+    self._root.GroupTransparency = 1
+    local target = self._uiscale.Scale
+    self._uiscale.Scale = target * 0.94
+    Util.tween(self._root, { GroupTransparency = 0 }, Theme.Anim.Slow,
+        Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    Util.tween(self._uiscale, { Scale = target }, Theme.Anim.Slow,
+        Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+end
+
+function SnowyUI:Toggle(state)
+    if self._destroyed then return end
+    if state == nil then state = not self._gui.Enabled end
+    if state then
+        self._gui.Enabled = true
+        self._root.GroupTransparency = 1
+        Util.tween(self._root, { GroupTransparency = 0 }, Theme.Anim.Normal)
+    else
+        self:ClosePopups()
+        self:_hideTooltip()
+        local t = Util.tween(self._root, { GroupTransparency = 1 }, Theme.Anim.Normal)
+        t.Completed:Once(function()
+            if not self._destroyed then self._gui.Enabled = false end
+        end)
+    end
+end
+
+function SnowyUI:IsOpen()
+    return self._gui and self._gui.Enabled
+end
+
+function SnowyUI:SetSearch(text)
+    if self._searchBox then self._searchBox.Text = text or "" end
+end
+
+function SnowyUI:GetSearch()
+    return self._searchBox and self._searchBox.Text or ""
+end
+
+function SnowyUI:_track(conn)
+    table.insert(self._conns, conn)
+    return conn
+end
+
+-- ============================================================================
+-- POPUPS / TOOLTIPS
+-- ============================================================================
+function SnowyUI:_teardownPopup(entry)
+    if not entry or entry._closed then return end
+    entry._closed = true
+    for i = #self._popups, 1, -1 do
+        if self._popups[i] == entry then table.remove(self._popups, i) end
+    end
+    if entry.catcher and entry.catcher.Parent then entry.catcher:Destroy() end
+    local p = entry.popup
+    if p and p.Parent then
+        Util.tween(p, { GroupTransparency = 1 }, Theme.Anim.Fast)
+        task.delay(Theme.Anim.Fast + 0.03, function()
+            if p and p.Parent then p:Destroy() end
+        end)
+    end
+    if entry.onClose then entry.onClose() end
+end
+
+function SnowyUI:ClosePopups()
+    local list = {}
+    for i, e in ipairs(self._popups) do list[i] = e end
+    for _, e in ipairs(list) do self:_teardownPopup(e) end
+end
+
+function SnowyUI:_showPopup(anchor, width, height, onClose, align)
+    self:ClosePopups()
+
+    local catcher = Util.create("TextButton", {
+        Name = "PopupCatcher",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Text = "",
+        AutoButtonColor = false,
+        BorderSizePixel = 0,
+        ZIndex = 200,
+        Parent = self._gui,
+    })
+
+    local popup = Util.create("CanvasGroup", {
+        Name = "Popup",
+        Size = UDim2.fromOffset(width, height),
+        BackgroundColor3 = Theme.Color.Input,
+        GroupTransparency = 1,
+        BorderSizePixel = 0,
+        ZIndex = 210,
+        Parent = self._gui,
+    })
+    Util.corner(popup, Theme.Radius.Control)
+    Util.stroke(popup, Theme.Color.Border, 1, 0.45)
+    Util.padding(popup, 4, 4, 4, 4)
+
+    local ap = anchor.AbsolutePosition
+    local as = anchor.AbsoluteSize
+    local cam = workspace.CurrentCamera
+    local vp = cam and cam.ViewportSize or Vector2.new(1920, 1080)
+    local x = (align == "left") and ap.X or (ap.X + as.X - width)
+    local y = ap.Y + as.Y + 4
+    if y + height > vp.Y - 8 then y = ap.Y - height - 4 end
+    x = math.clamp(x, 8, math.max(8, vp.X - width - 8))
+    y = math.clamp(y, 8, math.max(8, vp.Y - height - 8))
+    popup.Position = UDim2.fromOffset(x, y)
+
+    local entry = { popup = popup, catcher = catcher, onClose = onClose }
+    table.insert(self._popups, entry)
+
+    catcher.MouseButton1Click:Connect(function() self:_teardownPopup(entry) end)
+    Util.tween(popup, { GroupTransparency = 0 }, Theme.Anim.Normal)
+    return popup, entry
+end
+
+function SnowyUI:_showTooltip(text, anchor)
+    self:_hideTooltip()
+    if not text or text == "" then return end
+    local box = Util.create("Frame", {
+        Name = "Tooltip",
+        Size = UDim2.fromOffset(190, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundColor3 = Theme.Color.Card,
+        BorderSizePixel = 0,
+        ZIndex = 300,
+        Parent = self._gui,
+    })
+    Util.corner(box, Theme.Radius.Small)
+    Util.stroke(box, Theme.Color.Border, 1, 0.4)
+    Util.padding(box, 7, 9, 7, 9)
+    label({
+        Name = "Text",
+        Size = UDim2.new(1, -18, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        Text = text,
+        TextSize = 11,
+        TextWrapped = true,
+        TextColor3 = Theme.Color.Sub,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Top,
+        Parent = box,
+    })
+    local ap = anchor.AbsolutePosition
+    local cam = workspace.CurrentCamera
+    local vp = cam and cam.ViewportSize or Vector2.new(1920, 1080)
+    local x = math.clamp(ap.X + 10, 8, math.max(8, vp.X - 198))
+    local y = math.clamp(ap.Y + anchor.AbsoluteSize.Y + 4, 8, math.max(8, vp.Y - 70))
+    box.Position = UDim2.fromOffset(x, y)
+    self._tooltip = box
+end
+
+function SnowyUI:_hideTooltip()
+    local t = self._tooltip
+    self._tooltip = nil
+    if t and t.Parent then t:Destroy() end
+end
+
+-- ============================================================================
+-- TABS
+-- ============================================================================
+function SnowyUI:CreateTab(name, icon)
+    local index = #self._tabs + 1
+
+    local button = Util.create("TextButton", {
+        Name = "RailTab",
+        Size = UDim2.new(1, 0, 0, 34),
+        BackgroundColor3 = Theme.Color.Accent,
+        BackgroundTransparency = 1,
+        Text = "",
+        AutoButtonColor = false,
+        BorderSizePixel = 0,
+        LayoutOrder = index,
+        Parent = self._railList,
+    })
+    Util.corner(button, Theme.Radius.Control)
+
+    local slot = Util.create("Frame", {
+        Name = "IconSlot",
+        Size = UDim2.fromOffset(18, 18),
+        Position = UDim2.new(0, 10, 0.5, 0),
+        AnchorPoint = Vector2.new(0, 0.5),
+        BackgroundTransparency = 1,
+        Parent = button,
+    })
+    local _, tabIcon = iconBox(slot, "Icon", icon or "hexagon", 16, Theme.Color.Muted, {
+        Position = UDim2.fromScale(0.5, 0.5),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+    })
+
+    local tabLabel = label({
+        Name = "Label",
+        Size = UDim2.new(1, -42, 1, 0),
+        Position = UDim2.fromOffset(36, 0),
+        Text = name,
+        TextColor3 = Theme.Color.Sub,
+        TextSize = 13,
+        Font = Theme.Font.Medium,
+        Parent = button,
+    })
+
+    local page = Util.create("CanvasGroup", {
+        Name = "Page_" .. index,
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Visible = false,
+        GroupTransparency = 1,
+        Parent = self._pages,
+    })
+
+    local scroller = Util.create("ScrollingFrame", {
+        Name = "Scroller",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 4,
+        ScrollBarImageColor3 = Theme.Color.Border,
+        CanvasSize = UDim2.fromOffset(0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        Parent = page,
+    })
+    Util.padding(scroller, Theme.Size.ScrollerPadTop, 0, Theme.Size.ScrollerPadBottom, 0)
+
+    local columns = Util.create("Frame", {
+        Name = "Columns",
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        Parent = scroller,
+    })
+
+    local left = Util.create("Frame", {
+        Name = "Left",
+        Size = UDim2.fromOffset(Theme.Size.ColumnW, 0),
+        Position = UDim2.fromOffset(Theme.Size.ColumnPadX, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        Parent = columns,
+    })
+    Util.list(left, { Padding = UDim.new(0, Theme.Size.CardGap) })
+
+    local right = Util.create("Frame", {
+        Name = "Right",
+        Size = UDim2.fromOffset(Theme.Size.ColumnW, 0),
+        Position = UDim2.fromOffset(
+            Theme.Size.ColumnPadX + Theme.Size.ColumnW + Theme.Size.ColumnGap, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        Parent = columns,
+    })
+    Util.list(right, { Padding = UDim.new(0, Theme.Size.CardGap) })
+
+    local tab = {
+        _window  = self,
+        _name    = name,
+        _icon    = tabIcon,
+        _button  = button,
+        _label   = tabLabel,
+        _page    = page,
+        _left    = left,
+        _right   = right,
+        _sections = {},
+        _order   = index,
+    }
+
+    button.MouseButton1Click:Connect(function() self:SelectTab(tab) end)
+    Util.hover(button,
+        function()
+            if self._selected ~= tab then
+                Util.tween(button, { BackgroundTransparency = 0.9 }, Theme.Anim.Fast)
+                Util.tween(tabLabel, { TextColor3 = Theme.Color.Text }, Theme.Anim.Fast)
+                Util.tween(tabIcon, { ImageColor3 = Theme.Color.Sub }, Theme.Anim.Fast)
+            end
+        end,
+        function()
+            if self._selected ~= tab then
+                Util.tween(button, { BackgroundTransparency = 1 }, Theme.Anim.Fast)
+                Util.tween(tabLabel, { TextColor3 = Theme.Color.Sub }, Theme.Anim.Fast)
+                Util.tween(tabIcon, { ImageColor3 = Theme.Color.Muted }, Theme.Anim.Fast)
+            end
+        end)
+
+    table.insert(self._tabs, tab)
+
+    tab.CreateSection = function(t, title)
+        return SnowyUI._createSection(self, t, title)
+    end
+    tab.Select = function(t) self:SelectTab(t) end
+
+    if #self._tabs == 1 then
+        self:SelectTab(tab, true)
+    end
+    return tab
+end
+
+function SnowyUI:_cancelTween(t)
+    if t then pcall(function() t:Cancel() end) end
+end
+
+function SnowyUI:_indicatorTargetY(tab)
+    local ind = self._indicator
+    local scale = (self._uiscale and self._uiscale.Scale) or 1
+    if scale == 0 then scale = 1 end
+    local err = (tab._button.AbsolutePosition.Y - ind.AbsolutePosition.Y) / scale
+    return math.round(ind.Position.Y.Offset + err)
+end
+
+function SnowyUI:SelectTab(tab, instant)
+    if self._selected == tab then return end
+    self._selected = tab
+    self:ClosePopups()
+    self:_hideTooltip()
+
+    -- Hard cut, not a cross-fade.
+    for _, t in ipairs(self._tabs) do
+        local active = (t == tab)
+        if t._pageTween then
+            self:_cancelTween(t._pageTween)
+            t._pageTween = nil
+        end
+        Util.tween(t._label, {
+            TextColor3 = active and Theme.Color.Text or Theme.Color.Sub,
+        }, Theme.Anim.Fast)
+        Util.tween(t._icon, {
+            ImageColor3 = active and Theme.Color.Accent or Theme.Color.Muted,
+        }, Theme.Anim.Fast)
+        if not active then
+            t._page.Visible = false
+            t._page.GroupTransparency = 1
+            t._page.Position = UDim2.fromOffset(0, 0)
+        end
+    end
+
+    local page = tab._page
+    page.Visible = true
+    if instant then
+        page.GroupTransparency = 0
+        page.Position = UDim2.fromOffset(0, 0)
+    else
+        page.GroupTransparency = 1
+        page.Position = UDim2.fromOffset(0, 4)
+        tab._pageTween = Util.tween(page, { GroupTransparency = 0 }, Theme.Anim.Normal)
+        Util.tween(page, { Position = UDim2.fromOffset(0, 0) }, Theme.Anim.Normal,
+            Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    end
+
+    if self._indicatorTween then
+        self:_cancelTween(self._indicatorTween)
+        self._indicatorTween = nil
+    end
+
+    -- Re-measure over the next few frames.
+    local function settle()
+        if self._destroyed or self._selected ~= tab then return end
+        local y = self:_indicatorTargetY(tab)
+        if math.abs(y - self._indicator.Position.Y.Offset) > 0.01 then
+            self._indicator.Position = UDim2.fromOffset(8, y)
+        end
+    end
+
+    local targetY = self:_indicatorTargetY(tab)
+    if instant then
+        self._indicator.Position = UDim2.fromOffset(8, targetY)
+        task.defer(settle)
+        task.delay(0.08, settle)
+    else
+        self._indicatorTween = Util.tween(self._indicator, { Position = UDim2.fromOffset(8, targetY) },
+            Theme.Anim.Normal, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        self._indicatorTween.Completed:Once(settle)
+        task.delay(Theme.Anim.Normal + 0.05, settle)
+        task.delay(Theme.Anim.Normal + 0.2, settle)
+    end
+
+    self._pageHeading.Text = tab._name
+end
+
+-- ============================================================================
+-- SECTIONS
+-- ============================================================================
+function SnowyUI._createSection(window, tab, title)
+    local index = #tab._sections + 1
+    local column = (index % 2 == 1) and tab._left or tab._right
+    local order = math.ceil(index / 2)
+
+    local section = Util.create("Frame", {
+        Name = "Section",
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        LayoutOrder = order,
+        Parent = column,
+    })
+    Util.list(section, { Padding = UDim.new(0, Theme.Size.SectionGap) })
+
+    local heading = Util.create("TextButton", {
+        Name = "Heading",
+        Size = UDim2.new(1, 0, 0, Theme.Size.HeadingH),
+        BackgroundTransparency = 1,
+        Text = string.upper(title or "SECTION"),
+        TextColor3 = Theme.Color.Muted,
+        TextSize = 11,
+        Font = Theme.Font.Bold,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        AutoButtonColor = false,
+        Parent = section,
+    })
+    Util.padding(heading, 0, 0, 0, 4)
+
+    local _, chevron = iconBox(heading, "Icon", "chevronDown", 11, Theme.Color.Muted, {
+        Position = UDim2.new(1, -2, 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0.5),
+    })
+
+    local card = Util.create("Frame", {
+        Name = "Card",
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundColor3 = Theme.Color.Card,
+        BorderSizePixel = 0,
+        Parent = section,
+    })
+    Util.corner(card, Theme.Radius.Card)
+    Util.stroke(card, Theme.Color.Border, 1, 0.62)
+    Util.gradient(card, Theme.Gradient.Card)
+    Util.padding(card, Theme.Size.CardPadY, Theme.Size.CardPadX,
+        Theme.Size.CardPadY, Theme.Size.CardPadX)
+    Util.list(card, { Padding = UDim.new(0, 0) })
+
+    local sec = {
+        _window    = window,
+        _tab       = tab,
+        _frame     = section,
+        _card      = card,
+        _heading   = heading,
+        _chevron   = chevron,
+        _collapsed = false,
+        _rows      = {},
+        _order     = order,
+    }
+    table.insert(tab._sections, sec)
+    table.insert(window._sections, sec)
+
+    heading.MouseButton1Click:Connect(function()
+        sec._collapsed = not sec._collapsed
+        card.Visible = not sec._collapsed
+        Util.tween(chevron, { Rotation = sec._collapsed and -90 or 0 }, Theme.Anim.Fast)
+    end)
+
+    function sec:SetCollapsed(v)
+        self._collapsed = (v == true)
+        card.Visible = not self._collapsed
+        Util.tween(chevron, { Rotation = self._collapsed and -90 or 0 }, Theme.Anim.Fast)
+    end
+
+    sec.CreateToggle      = function(s, c) return window:_makeToggle(s, c) end
+    sec.CreateSlider      = function(s, c) return window:_makeSlider(s, c) end
+    sec.CreateDropdown    = function(s, c) return window:_makeDropdown(s, c) end
+    sec.CreateTextbox     = function(s, c) return window:_makeTextbox(s, c) end
+    sec.CreateKeybind     = function(s, c) return window:_makeKeybind(s, c) end
+    sec.CreateButton      = function(s, c) return window:_makeButton(s, c) end
+    sec.CreateColorPicker = function(s, c) return window:_makeColorPicker(s, c) end
+    sec.CreateLabel       = function(s, c) return window:_makeLabel(s, c) end
+    sec.CreateDivider     = function(s, c) return window:_makeDivider(s, c) end
+    sec.CreateSearchBar   = function(s, c) return window:_makeSearchBar(s, c) end
+
+    return sec
+end
+
+-- ------------------------------------------------------------------ row -----
+-- Row geometry read from the live menu:
+--   36 tall, full width; label fixed (row - control - 12); 1px separator at
+--   the bottom; full-row "Hit" button under the control so clicking the label
+--   also activates the row.
+function SnowyUI:_row(section, name, controlWidth, cfg)
+    cfg = cfg or {}
+    local row = Util.create("Frame", {
+        Name = "Row",
+        Size = UDim2.new(1, 0, 0, Theme.Size.RowH),
+        BackgroundTransparency = 1,
+        LayoutOrder = cfg.LayoutOrder or (#section._rows + 1),
+        Parent = section._card,
+    })
+
+    local glow = Util.create("Frame", {
+        Name = "RowGlow",
+        Size = UDim2.new(1, 12, 1, -4),
+        Position = UDim2.fromScale(0.5, 0.5),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundColor3 = Theme.Color.Accent,
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        Parent = row,
+    })
+    Util.corner(glow, Theme.Radius.Small)
+
+    local text = label({
+        Name = "Label",
+        Size = UDim2.new(1, -((controlWidth or 0) + 12), 0, Theme.Size.RowH),
+        Text = name or "",
+        TextColor3 = Theme.Color.Text,
+        TextSize = 13,
+        Font = Theme.Font.Medium,
+        Parent = row,
+    })
+
+    Util.create("Frame", {
+        Name = "Separator",
+        Size = UDim2.new(1, 0, 0, 1),
+        Position = UDim2.new(0, 0, 1, 0),
+        BackgroundColor3 = Theme.Color.Border,
+        BackgroundTransparency = 0.62,
+        BorderSizePixel = 0,
+        Parent = row,
+    })
+
+    local hit = Util.create("TextButton", {
+        Name = "Hit",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Text = "",
+        AutoButtonColor = false,
+        BorderSizePixel = 0,
+        Parent = row,
+    })
+
+    row.MouseEnter:Connect(function()
+        Util.tween(glow, { BackgroundTransparency = 0.94 }, Theme.Anim.Fast)
+    end)
+    row.MouseLeave:Connect(function()
+        Util.tween(glow, { BackgroundTransparency = 1 }, Theme.Anim.Fast)
+        self:_hideTooltip()
+    end
+
+    local tip = cfg.Tooltip or cfg.Description
+    if tip then
+        row.MouseEnter:Connect(function() self:_showTooltip(tip, row) end)
+    end
+
+    local entry = { row = row, name = name or "", section = section, label = text, hit = hit }
+    table.insert(self._rows, entry)
+    table.insert(section._rows, entry)
+    return row, text, entry, hit
+end
+
+-- ============================================================================
+-- TOGGLE
+-- ============================================================================
+function SnowyUI:_makeToggle(section, c)
+    c = c or {}
+    local row, _, entry, hit = self:_row(section, c.Name or "Toggle", Theme.Size.TrackW, c)
+    local state = c.Default == true
+
+    local track = Util.create("TextButton", {
+        Name = "Track",
+        Size = UDim2.fromOffset(Theme.Size.TrackW, Theme.Size.TrackH),
+        Position = UDim2.new(1, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0.5),
+        BackgroundColor3 = Theme.Color.Track,
+        Text = "",
+        AutoButtonColor = false,
+        BorderSizePixel = 0,
+        Parent = row,
+    })
+    Util.corner(track, Theme.Radius.Pill)
+    local trackStroke = Util.stroke(track, Theme.Color.Border, 1, 0.5)
+
+    local knob = Util.create("Frame", {
+        Name = "Knob",
+        Size = UDim2.fromOffset(Theme.Size.Knob, Theme.Size.Knob),
+        Position = UDim2.new(0, 10, 0.5, 0),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundColor3 = Theme.Color.Knob,
+        BorderSizePixel = 0,
+        Parent = track,
+    })
+    Util.corner(knob, 7)
+
+    local api = { _state = state, Instance = track }
+
+    local function apply(on, animate)
+        api._state = on
+        local kp = on and UDim2.new(1, -10, 0.5, 0) or UDim2.new(0, 10, 0.5, 0)
+        local tc = on and Theme.Color.Accent or Theme.Color.Track
+        local kc = on and Theme.Color.White or Theme.Color.Knob
+        if animate == false then
+            knob.Position = kp
+            track.BackgroundColor3 = tc
+            knob.BackgroundColor3 = kc
+        else
+            Util.tween(knob, { Position = kp }, Theme.Anim.Normal,
+                Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+            Util.tween(track, { BackgroundColor3 = tc }, Theme.Anim.Normal)
+            Util.tween(knob, { BackgroundColor3 = kc }, Theme.Anim.Normal)
+        end
+        trackStroke.Transparency = on and 0.35 or 0.5
+    end
+    apply(state, false)
+
+    local function fire(on)
+        apply(on, true)
+        if c.Callback then task.spawn(c.Callback, on) end
+    end
+
+    function api:Set(v)
+        v = (v == true)
+        if v == api._state then return end
+        fire(v)
+    end
+    function api:Get() return api._state end
+
+    track.MouseButton1Click:Connect(function() fire(not api._state) end)
+    if c.RowClick ~= false then
+        hit.MouseButton1Click:Connect(function() fire(not api._state) end)
+    end
+    return api
+end
+
+-- ============================================================================
+-- SLIDER
+-- ============================================================================
+function SnowyUI:_makeSlider(section, c)
+    c = c or {}
+    local min, max = c.Min or 0, c.Max or 100
+    local step = c.Step or 1
+    local value = math.clamp(c.Default or min, min, max)
+
+    local row = self:_row(section, c.Name or "Slider", Theme.Size.SliderW, c)
+
+    local box = Util.create("Frame", {
+        Name = "Slider",
+        Size = UDim2.fromOffset(Theme.Size.SliderW, Theme.Size.SliderH),
+        Position = UDim2.new(1, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0.5),
+        BackgroundColor3 = Theme.Color.Input,
+        BorderSizePixel = 0,
+        Parent = row,
+    })
+    Util.corner(box, Theme.Radius.Small)
+    Util.stroke(box, Theme.Color.Border, 1, 0.55)
+
+    local fill = Util.create("Frame", {
+        Name = "Fill",
+        Size = UDim2.new(0, 0, 1, 0),
+        BackgroundColor3 = Theme.Color.Accent,
+        BorderSizePixel = 0,
+        Parent = box,
+    })
+    Util.corner(fill, Theme.Radius.Small)
+    Util.gradient(fill, Theme.Gradient.Slider)
+
+    local valueLabel = label({
+        Name = "Value",
+        Size = UDim2.new(1, -18, 1, 0),
+        Position = UDim2.fromOffset(9, 0),
+        Text = tostring(value) .. suffix,
+        TextColor3 = Theme.Color.Text,
+        TextSize = 11,
+        Parent = box,
+    })
+
+    local api = { _value = value, Instance = box }
+
+    local function render(v, animate)
+        local alpha = (max > min) and ((v - min) / (max - min)) or 0
+        local w = UDim2.fromScale(alpha, 1)
+        if animate == false then
+            fill.Size = w
+        else
+            Util.tween(fill, { Size = w }, Theme.Anim.Fast)
+        end
+        valueLabel.Text = tostring(v) .. suffix
+    end
+    render(value, false)
+
+    local function setFromX(x)
+        local size = box.AbsoluteSize.X
+        if size <= 0 then return end
+        local alpha = math.clamp((x - box.AbsolutePosition.X) / size, 0, 1)
+        local raw = min + alpha * (max - min)
+        if step > 0 then raw = math.floor(raw / step + 0.5) * step end
+        raw = math.clamp(raw, min, max)
+        if raw ~= api._value then
+            api._value = raw
+            render(raw, true)
+            if c.Callback then task.spawn(c.Callback, raw) end
+        end
+    end
+
+    local dragging = false
+    box.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            setFromX(input.Position.X)
+        end
+    end)
+    self:_track(UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch) then
+            setFromX(input.Position.X)
+        end
+    end))
+    self:_track(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end))
+
+    function api:Set(v)
+        v = math.clamp(v, min, max)
+        api._value = v
+        render(v, true)
+        if c.Callback then task.spawn(c.Callback, v) end
+    end
+    function api:Get() return api._value end
+    return api
+end
+
+-- ============================================================================
+-- DROPDOWN
+-- ============================================================================
+function SnowyUI:_makeDropdown(section, c)
+    c = c or {}
+    local options = c.Options or {}
+    local current = c.Default or options[1] or ""
+
+    local row = self:_row(section, c.Name or "Dropdown", Theme.Size.DropdownW, c)
+
+    local button = Util.create("TextButton", {
+        Name = "Dropdown",
+        Size = UDim2.fromOffset(Theme.Size.DropdownW, Theme.Size.ControlH),
+        Position = UDim2.new(1, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0.5),
+        BackgroundColor3 = Theme.Color.Input,
+        Text = "",
+        AutoButtonColor = false,
+        BorderSizePixel = 0,
+        Parent = row,
+    })
+    Util.corner(button, Theme.Radius.Control)
+    Util.stroke(button, Theme.Color.Border, 1, 0.45)
+
+    local text = label({
+        Name = "TextLabel",
+        Size = UDim2.new(1, -32, 1, 0),
+        Position = UDim2.fromOffset(10, 0),
+        Text = tostring(current),
+        TextColor3 = Theme.Color.Text,
+        TextSize = 12,
+        Font = Theme.Font.Medium,
+        Parent = button,
+    })
+    local _, chevron = iconBox(button, "Icon", "chevronDown", 12, Theme.Color.Sub, {
+        Position = UDim2.new(1, -8, 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0.5),
+    })
+
+    local api = { _value = current, Instance = button, _options = options }
+    local isOpen = false
+
+    local function close()
+        isOpen = false
+        Util.tween(chevron, { Rotation = 0 }, Theme.Anim.Fast)
+        self:ClosePopups()
+    end
+
+    local function open()
+        isOpen = true
+        local popup = self:_showPopup(button, Theme.Size.DropdownW,
+            math.max(24, math.min(#options, 6) * 26 + 8), function()
+                isOpen = false
+                Util.tween(chevron, { Rotation = 0 }, Theme.Anim.Fast)
+            end)
+
+        local list = Util.create("Frame", {
+            Name = "List",
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Parent = popup,
+        })
+        Util.list(list, { Padding = UDim.new(0, 2) })
+
+        for i, opt in ipairs(options) do
+            local ob = Util.create("TextButton", {
+                Name = "Option_" .. i,
+                Size = UDim2.new(1, 0, 0, 24),
+                BackgroundColor3 = Theme.Color.Accent,
+                BackgroundTransparency = 1,
+                Text = "",
+                AutoButtonColor = false,
+                LayoutOrder = i,
+                Parent = list,
+            })
+            Util.corner(ob, Theme.Radius.Small)
+            label({
+                Size = UDim2.new(1, -16, 1, 0),
+                Position = UDim2.fromOffset(8, 0),
+                Text = tostring(opt),
+                TextColor3 = Theme.Color.Text,
+                TextSize = 12,
+                Font = Theme.Font.Medium,
+                Parent = ob,
+            })
+            Util.hover(ob,
+                function() Util.tween(ob, { BackgroundTransparency = 0.88 }, Theme.Anim.Fast) end,
+                function() Util.tween(ob, { BackgroundTransparency = 1 }, Theme.Anim.Fast) end)
+            ob.MouseButton1Click:Connect(function()
+                api._value = opt
+                text.Text = tostring(opt)
+                close()
+                if c.Callback then task.spawn(c.Callback, opt) end
+            end)
+        end
+        Util.tween(chevron, { Rotation = 180 }, Theme.Anim.Fast)
+    end
+
+    button.MouseButton1Click:Connect(function()
+        if isOpen then close() else open() end
+    end)
+
+    function api:Set(v)
+        api._value = v
+        text.Text = tostring(v)
+    end
+    function api:Get() return api._value end
+    function api:SetOptions(list)
+        options = list or {}
+        api._options = options
+    end
+    return api
+end
+
+-- ============================================================================
+-- TEXTBOX
+-- ============================================================================
+function SnowyUI:_makeTextbox(section, c)
+    c = c or {}
+    local row = self:_row(section, c.Name or "Textbox", Theme.Size.TextboxW, c)
+
+    local box = Util.create("TextBox", {
+        Name = "Input",
+        Size = UDim2.fromOffset(Theme.Size.TextboxW, Theme.Size.ControlH),
+        Position = UDim2.new(1, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0.5),
+        BackgroundColor3 = Theme.Color.Input,
+        Text = tostring(c.Default or ""),
+        PlaceholderText = c.Placeholder or "",
+        PlaceholderColor3 = Theme.Color.Muted,
+        TextColor3 = Theme.Color.Text,
+        TextSize = 12,
+        Font = Theme.Font.Medium,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ClearTextOnFocus = false,
+        BorderSizePixel = 0,
+        Parent = row,
+    })
+    Util.corner(box, Theme.Radius.Control)
+    local st = Util.stroke(box, Theme.Color.Border, 1, 0.45)
+    Util.padding(box, 0, 10, 0, 10)
+
+    local api = { Instance = box }
+    box.Focused:Connect(function()
+        Util.tween(st, { Color = Theme.Color.Accent, Transparency = 0.2 }, Theme.Anim.Fast)
+    end)
+    box.FocusLost:Connect(function(enter)
+        Util.tween(st, { Color = Theme.Color.Border, Transparency = 0.45 }, Theme.Anim.Fast)
+        if c.Callback then task.spawn(c.Callback, box.Text, enter) end
+    end)
+    box:GetPropertyChangedSignal("Text"):Connect(function()
+        if c.OnChanged then task.spawn(c.OnChanged, box.Text) end
+    end)
+    function api:Set(v) box.Text = tostring(v) end
+    function api:Get() return box.Text end
+    return api
+end
+
+-- ============================================================================
+-- KEYBIND
+-- ============================================================================
+function SnowyUI:_makeKeybind(section, c)
+    c = c or {}
+    local mode = string.upper(c.Mode or "Toggle")
+    local current = c.Default or "None"
+
+    local row = self:_row(section, c.Name or "Keybind", Theme.Size.KeybindW, c)
+
+    local box = Util.create("TextButton", {
+        Name = "Keybind",
+        Size = UDim2.fromOffset(Theme.Size.KeybindW, Theme.Size.ControlH),
+        Position = UDim2.new(1, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0.5),
+        BackgroundColor3 = Theme.Color.Input,
+        Text = "",
+        AutoButtonColor = false,
+        BorderSizePixel = 0,
+        Parent = row,
+    })
+    Util.corner(box, Theme.Radius.Control)
+    local st = Util.stroke(box, Theme.Color.Border, 1, 0.45)
+
+    label({
+        Name = "Mode",
+        Size = UDim2.new(0, 44, 1, 0),
+        Position = UDim2.fromOffset(9, 0),
+        Text = mode,
+        TextColor3 = Theme.Color.Muted,
+        TextSize = 10,
+        Parent = box,
+    })
+    local keyLabel = label({
+        Name = "Key",
+        Size = UDim2.new(1, -58, 1, 0),
+        Position = UDim2.new(1, -9, 0, 0),
+        AnchorPoint = Vector2.new(1, 0),
+        Text = current,
+        TextColor3 = Theme.Color.Text,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        Parent = box,
+    })
+
+    local api = { _value = current, Instance = box, _listening = false }
+    local conn
+
+    local function stopListening()
+        api._listening = false
+        if conn then conn:Disconnect(); conn = nil end
+        Util.tween(st, { Color = Theme.Color.Border, Transparency = 0.45 }, Theme.Anim.Fast)
+    end
+
+    box.MouseButton1Click:Connect(function()
+        if api._listening then stopListening(); return end
+        api._listening = true
+        keyLabel.Text = "..."
+        Util.tween(st, { Color = Theme.Color.Accent, Transparency = 0.2 }, Theme.Anim.Fast)
+        conn = UserInputService.InputBegan:Connect(function(input, gp)
+            if gp then return end
+            if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+            local name = input.KeyCode.Name
+            api._value = name
+            keyLabel.Text = name
+            stopListening()
+            if c.Callback then task.spawn(c.Callback, name) end
+        end)
+    end)
+
+    function api:Set(v)
+        api._value = v
+        keyLabel.Text = tostring(v)
+    end
+    function api:Get() return api._value end
+    return api
+end
+
+-- ============================================================================
+-- BUTTON
+-- ============================================================================
+function SnowyUI:_makeButton(section, c)
+    c = c or {}
+    local row = self:_row(section, c.Name or "Button", Theme.Size.ButtonW, c)
+
+    local button = Util.create("TextButton", {
+        Name = "Action",
+        Size = UDim2.fromOffset(Theme.Size.ButtonW, Theme.Size.ControlH),
+        Position = UDim2.new(1, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0.5),
+        BackgroundColor3 = Theme.Color.Accent,
+        Text = "",
+        AutoButtonColor = false,
+        BorderSizePixel = 0,
+        Parent = row,
+    })
+    Util.corner(button, Theme.Radius.Control)
+    local scale = Util.scale(button, 1)
+
+    label({
+        Size = UDim2.fromScale(1, 1),
+        Text = c.Text or c.ButtonText or "Run",
+        TextColor3 = Theme.Color.White,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        Parent = button,
+    )
+
+    button.MouseEnter:Connect(function() Util.tween(scale, { Scale = 1.05 }, Theme.Anim.Fast) end)
+    button.MouseLeave:Connect(function() Util.tween(scale, { Scale = 1 }, Theme.Anim.Fast) end)
+    button.MouseButton1Click:Connect(function()
+        Util.ripple(button, Theme.Color.White)
+        if c.Callback then task.spawn(c.Callback) end
+    end)
+    return { Instance = button }
+end
+
+-- ============================================================================
+-- COLOR PICKER
+-- ============================================================================
+function SnowyUI:_makeColorPicker(section, c)
+    c = c or {}
+    local color = c.Default or Theme.Color.Accent
+    local h, s, v = color:ToHSV()
+
+    local row = self:_row(section, c.Name or "Color", Theme.Size.SwatchW, c)
+
+    local swatch = Util.create("TextButton", {
+        Name = "Swatch",
+        Size = UDim2.fromOffset(Theme.Size.SwatchW, Theme.Size.ControlH),
+        Position = UDim2.new(1, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0.5),
+        BackgroundColor3 = color,
+        Text = "",
+        AutoButtonColor = false,
+        BorderSizePixel = 0,
+        Parent = row,
+    })
+    Util.corner(swatch, Theme.Radius.Control)
+    Util.stroke(swatch, Theme.Color.Border, 1, 0.4)
+
+    local api = { _value = color, Instance = swatch }
+    local isOpen = false
+    local dragTrack, dragSet, dragFill, dragLo, dragHi
+    local previewRef
+
+    local function refresh()
+        color = Color3.fromHSV(h, s, v)
+        api._value = color
+        swatch.BackgroundColor3 = color
+        if previewRef and previewRef.Parent then
+            previewRef.BackgroundColor3 = color
+        end
+    end
+
+    local function setFromX(track, lo, hi, set, fill, x)
+        local a = math.clamp((x - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
+        set(lo + a * (hi - lo))
+        fill.Size = UDim2.fromScale(a, 1)
+        refresh()
+    end
+
+    local function open()
+        isOpen = true
+        local popup = self:_showPopup(swatch, 200, 106, function()
+            isOpen = false
+            dragTrack = nil
+        end)
+
+        local preview = Util.create("Frame", {
+            Name = "Preview",
+            Size = UDim2.new(1, 0, 0, 34),
+            BackgroundColor3 = color,
+            BorderSizePixel = 0,
+            Parent = popup,
+        })
+        Util.corner(preview, Theme.Radius.Small)
+        previewRef = preview
+
+        local function addSlider(y, lo, hi, get, set)
+            local track = Util.create("TextButton", {
+                Name = "Track",
+                Size = UDim2.new(1, 0, 0, 14),
+                Position = UDim2.fromOffset(0, y),
+                BackgroundColor3 = Theme.Color.Track,
+                Text = "",
+                AutoButtonColor = false,
+                BorderSizePixel = 0,
+                Parent = popup,
+            })
+            Util.corner(track, 7)
+            local f = Util.create("Frame", {
+                Size = UDim2.fromScale(math.clamp((get() - lo) / (hi - lo), 0, 1), 1),
+                BackgroundColor3 = Theme.Color.Accent,
+                BorderSizePixel = 0,
+                Parent = track,
+            })
+            Util.corner(f, 7)
+            track.InputBegan:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseButton1
+                    or inp.UserInputType == Enum.UserInputType.Touch then
+                    dragTrack, dragSet, dragFill, dragLo, dragHi = track, set, f, lo, hi
+                    setFromX(track, lo, hi, set, f, inp.Position.X)
+                end
+            end)
+        end
+
+        addSlider(40, 0, 1, function() return h end, function(x) h = x end)
+        addSlider(60, 0, 1, function() return s end, function(x) s = x end)
+        addSlider(80, 0, 1, function() return v end, function(x) v = x end)
+    end
+
+    self:_track(UserInputService.InputChanged:Connect(function(inp)
+        if not dragTrack then return end
+        if inp.UserInputType == Enum.UserInputType.MouseMovement
+            or inp.UserInputType == Enum.UserInputType.Touch then
+            setFromX(dragTrack, dragLo, dragHi, dragSet, dragFill, inp.Position.X)
+        end
+    end))
+    self:_track(UserInputService.InputEnded:Connect(function(inp)
+        if not dragTrack then return end
+        if inp.UserInputType == Enum.UserInputType.MouseButton1
+            or inp.UserInputType == Enum.UserInputType.Touch then
+            dragTrack = nil
+            if c.Callback then task.spawn(c.Callback, color) end
+        end
+    end))
+
+    swatch.MouseButton1Click:Connect(function()
+        if isOpen then
+            isOpen = false
+            self:ClosePopups()
+        else
+            open()
+        end
+    end)
+
+    function api:Set(col)
+        color = col
+        h, s, v = col:ToHSV()
+        api._value = col
+        swatch.BackgroundColor3 = col
+        if previewRef and previewRef.Parent then
+            previewRef.BackgroundColor3 = col
+        end
+        if c.Callback then task.spawn(c.Callback, col) end
+    end
+    function api:Get() return api._value end
+    return api
+end
+
+-- ============================================================================
+-- LABEL / DIVIDER / SEARCH BAR
+-- ============================================================================
+function SnowyUI:_makeLabel(section, c)
+    c = c or {}
+    local row, text = self:_row(section, c.Name or "", 0, c)
+    if c.Description then text.Text = c.Description end
+    text.TextColor3 = c.Color or Theme.Color.Sub
+    text.TextSize = c.Size or 12
+    text.Font = c.Bold and Theme.Font.Bold or Theme.Font.Regular
+    return { Instance = row, Label = text }
+end
+
+function SnowyUI:_makeDivider(section, c)
+    local holder = Util.create("Frame", {
+        Name = "Divider",
+        Size = UDim2.new(1, 0, 0, 9),
+        BackgroundTransparency = 1,
+        LayoutOrder = #section._rows + 1,
+        Parent = section._card,
+    })
+    Util.create("Frame", {
+        Size = UDim2.new(1, 0, 0, 1),
+        Position = UDim2.new(0, 0, 0.5, 0),
+        BackgroundColor3 = Theme.Color.Border,
+        BackgroundTransparency = 0.5,
+        BorderSizePixel = 0,
+        Parent = holder,
+    })
+    return { Instance = holder }
+end
+
+function SnowyUI:_makeSearchBar(section, c)
+    c = c or {}
+    local holder = Util.create("Frame", {
+        Name = "SearchBar",
+        Size = UDim2.new(1, 0, 0, 36),
+        BackgroundTransparency = 1,
+        LayoutOrder = #section._rows + 1,
+        Parent = section._card,
+    })
+    local box = Util.create("TextBox", {
+        Name = "Input",
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundColor3 = Theme.Color.Input,
+        Text = "",
+        PlaceholderText = c.Placeholder or "Filter this section...",
+        PlaceholderColor3 = Theme.Color.Muted,
+        TextColor3 = Theme.Color.Text,
+        TextSize = 12,
+        Font = Theme.Font.Regular,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ClearTextOnFocus = false,
+        BorderSizePixel = 0,
+        Parent = holder,
+    })
+    Util.corner(box, Theme.Radius.Control)
+    local st = Util.stroke(box, Theme.Color.Border, 1, 0.45)
+    Util.padding(box, 0, 10, 0, 10)
+
+    local api = { Instance = box }
+    box.Focused:Connect(function()
+        Util.tween(st, { Color = Theme.Color.Accent, Transparency = 0.2 }, Theme.Anim.Fast)
+    end)
+    box.FocusLost:Connect(function()
+        Util.tween(st, { Color = Theme.Color.Border, Transparency = 0.45 }, Theme.Anim.Fast)
+    end)
+    box:GetPropertyChangedSignal("Text"):Connect(function()
+        local q = string.lower(box.Text)
+        for _, entry in ipairs(section._rows) do
+            entry.row.Visible = (q == "")
+                or (string.find(string.lower(entry.name), q, 1, true) ~= nil)
+        end
+        if c.Callback then task.spawn(c.Callback, box.Text) end
+    end)
+    function api:Set(v) box.Text = tostring(v) end
+    function api:Get() return box.Text end
+    return api
+end
+
+-- ============================================================================
+-- ICON BUTTON (top bar)
+-- ============================================================================
+function SnowyUI:CreateIconButton(c)
+    c = c or {}
+    self._iconCount = self._iconCount + 1
+    local n = self._iconCount
+
+    local b = Util.create("TextButton", {
+        Name = "IconButton_" .. n,
+        Size = UDim2.fromOffset(Theme.Size.IconBtn, Theme.Size.IconBtn),
+        Position = UDim2.new(1, -(104 + n * Theme.Size.IconBtnGap), 0.5, 0),
+        AnchorPoint = Vector2.new(1, 0.5),
+        BackgroundColor3 = Theme.Color.Card,
+        BackgroundTransparency = 1,
+        Text = "",
+        AutoButtonColor = false,
+        BorderSizePixel = 0,
+        Parent = self._topbar,
+    })
+    if self._searchBox then
+        self._searchBox.Position = UDim2.new(1, -112 - n * Theme.Size.IconBtnGap, 0.5, 0)
+    end
+    Util.corner(b, Theme.Radius.Control)
+    iconBox(b, "Icon", c.Icon or "settings", 14, c.Color or Theme.Color.Sub, {
+        Position = UDim2.fromScale(0.5, 0.5),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+    })
+    Util.hover(b,
+        function()
+            Util.tween(b, { BackgroundTransparency = 0.55 }, Theme.Anim.Fast)
+            if c.Tooltip then self:_showTooltip(c.Tooltip, b) end
+        end,
+        function()
+            Util.tween(b, { BackgroundTransparency = 1 }, Theme.Anim.Fast)
+            self:_hideTooltip()
+        end)
+    b.MouseButton1Click:Connect(function()
+        Util.ripple(b, Theme.Color.White)
+        if c.Callback then task.spawn(c.Callback) end
+    end)
+    return { Instance = b }
+end
+
+-- ============================================================================
+-- SEARCH FILTER
+-- ============================================================================
+function SnowyUI:_applySearch(text)
+    local q = string.lower(text or "")
+    for _, entry in ipairs(self._rows) do
+        entry.row.Visible = (q == "")
+            or (string.find(string.lower(entry.name), q, 1, true) ~= nil)
+    end
+    for _, sec in ipairs(self._sections) do
+        local any = false
+        for _, e in ipairs(sec._rows) do
+            if e.row.Visible then any = true; break end
+        end
+        sec._frame.Visible = (q == "") or any
+    end
+end
+
+-- ============================================================================
+-- NOTIFICATIONS
+-- ============================================================================
+function SnowyUI:Notify(c)
+    c = c or {}
+    local title    = c.Title or "Notification"
+    local body     = c.Text or ""
+    local duration = c.Duration or 3
+    local accent   = c.Color or Theme.Color.Accent
+
+    local toast = Util.create("CanvasGroup", {
+        Name = "Toast",
+        Size = UDim2.fromOffset(300, body ~= "" and 56 or 42),
+        BackgroundColor3 = Theme.Color.Card,
+        BackgroundTransparency = 0.05,
+        BorderSizePixel = 0,
+        Parent = self._toasts,
+    })
+    Util.corner(toast, Theme.Radius.Card)
+    Util.stroke(toast, accent, 1, 0.4)
+
+    local bar = Util.create("Frame", {
+        Name = "AccentBar",
+        Size = UDim2.new(0, 3, 1, -16),
+        Position = UDim2.fromOffset(0, 8),
+        BackgroundColor3 = accent,
+        BorderSizePixel = 0,
+        Parent = toast,
+    })
+    Util.corner(bar, 2)
+
+    label({
+        Name = "Title",
+        Size = UDim2.new(1, -24, 0, 18),
+        Position = UDim2.fromOffset(14, 8),
+        Text = title,
+        TextColor3 = Theme.Color.Text,
+        TextSize = 13,
+        Font = Theme.Font.Bold,
+        Parent = toast,
+    })
+    if body ~= "" then
+        label({
+            Name = "Body",
+            Size = UDim2.new(1, -24, 0, 26),
+            Position = UDim2.fromOffset(14, 26),
+            Text = body,
+            TextColor3 = Theme.Color.Sub,
+            TextSize = 11,
+            TextWrapped = true,
+            Parent = toast,
+        })
+    end
+
+    toast.Position = UDim2.fromOffset(60, 0)
+    toast.GroupTransparency = 0
+    Util.tween(toast, { Position = UDim2.fromOffset(0, 0) }, Theme.Anim.Slow,
+        Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+    task.delay(duration, function()
+        if not toast or not toast.Parent then return end
+        local t = Util.tween(toast, { GroupTransparency = 1, Position = UDim2.fromOffset(60, 0) },
+            Theme.Anim.Normal)
+        t.Completed:Once(function() toast:Destroy() end)
+    end)
+    return toast
+end
+
+-- ============================================================================
+-- CLEANUP / EXPORT
+-- ============================================================================
+function SnowyUI:Destroy()
+    if self._destroyed then return end
+    self._destroyed = true
+    self:ClosePopups()
+    self:_hideTooltip()
+    for _, conn in ipairs(self._conns) do
+        pcall(function() conn:Disconnect() end)
+    end
+    table.clear(self._conns)
+    if self._gui then
+        local t = Util.tween(self._root, { GroupTransparency = 1 }, Theme.Anim.Normal)
+        t.Completed:Once(function() self._gui:Destroy() end)
+    end
+end
+
+function SnowyUI:GetGui() return self._gui end
+
+pcall(function()
+    local g = getgenv and getgenv() or _G
+    if type(g) == "table" then
+        g.SnowyUI = SnowyUI
+    end
+end)
+
+return SnowyUI
